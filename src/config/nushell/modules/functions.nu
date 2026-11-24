@@ -230,7 +230,7 @@ export def sdd [
 }
 
 # Browse patches in a dir. Keys are listed at the bottom of the TUI.
-export def patches [dir: path = .] {
+export def patches [dir: path = .tmp/patches] {
 	let state = $nu.data-dir | path join patches.nuon
 	let load = {|| if ($state | path exists) { open $state } else { {} } }
 	let rows = {||
@@ -262,8 +262,14 @@ export def patches [dir: path = .] {
 	# tty keys need the terminal (editor, pinentry, pager), so they exit the TUI, run, then reopen it
 	let keys = [[key desc tty run];
 		[enter apply false $apply]
+
 		[v revert false {|row| do $apply $row '--reverse' }]
 		[t toggle false {|row| do $mark $row (not $row.applied) }]
+		[m msg true {|row| $row.head | ^less -R }]
+		[y copy false {|row| $row.head | lines | first | wl-copy o+e> /dev/null }]
+		[p path false {|row| $row.name | wl-copy o+e> /dev/null }]
+		[r refresh false {|_| do $rows }]
+
 		[c commit true {|row|
 			let body = mktemp -t
 			let subject = open --raw $row.name | git mailinfo $body /dev/null | lines | parse 'Subject: {s}' | get 0.s
@@ -271,11 +277,10 @@ export def patches [dir: path = .] {
 			rm $body
 			git commit -S --edit -m $msg
 		}]
-		[a am true {|row| git am -S --committer-date-is-author-date $row.name; do $mark $row true | ignore }]
-		[m msg true {|row| $row.head | ^less -R }]
-		[y copy false {|row| $row.head | lines | first | wl-copy o+e> /dev/null }]
-		[p path false {|row| $row.name | wl-copy o+e> /dev/null }]
-		[r refresh false {|_| do $rows }]
+
+		# actions with side effects
+		[shift+a am true {|row| git am -S --committer-date-is-author-date $row.name; do $mark $row true | ignore }]
+		[shift+d delete false {|row| trashy put $row.name; do $rows }]
 	]
 	let help = $keys | each { $"($in.key) ($in.desc)" } | str join '  '
 	loop {

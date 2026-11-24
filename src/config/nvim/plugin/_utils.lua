@@ -1,15 +1,21 @@
 pack "waiting-for-dev/ergoterm.nvim"
 
 --
+-- VARS
+--
+
+local ergoterm = require("ergoterm")
+
+--
 -- SETUP
 --
 
-require("ergoterm").setup()
+ergoterm.setup()
 
 --
 -- MODULE
 --
 
 utils = {
-	Term = require("ergoterm.terminal").Terminal,
+	Term = ergoterm.Terminal,
 }

@@ -56,7 +56,7 @@ mini_hipatterns.setup({
 	highlighters = {
 		hex_color = mini_hipatterns.gen_highlighter.hex_color(),
 		fix = mini_hiwords({ "FIX", "TEMP" }, "MiniHipatternsFixme"),
-		hack = mini_hiwords({ "HACK" }, "MiniHipatternsHack"),
+		hack = mini_hiwords({ "HACK", "REF" }, "MiniHipatternsHack"),
 		note = mini_hiwords({ "NOTE" }, "MiniHipatternsNote"),
 		todo = mini_hiwords({ "TODO" }, "MiniHipatternsTodo"),
 	},

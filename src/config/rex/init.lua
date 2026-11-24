@@ -28,6 +28,7 @@ bind("shift+r", "client.config.reload")
 
 bind("s>space", "session.choose")
 bind("s>d", "detach")
+bind("s>shift+d", "client.detach_others")
 bind("s>n", "session.new")
 bind("s>w", "session.warp")
 bind("s>r", "session.rename")
@@ -87,6 +88,9 @@ bind("x", "pane.close")
 bind("v>space", "pane.choose")
 bind("v>z", "pane.zoom")
 bind("v>c", "pane.close")
+
+bind("`", "layer.scratch", { opacity = 0.9 })
+bind("shift+`", "layer.scratch")
 
 for key, dir in pairs(dirs) do
 	rex.bind("ctrl+" .. key, "pane.focus", { direction = dir })
