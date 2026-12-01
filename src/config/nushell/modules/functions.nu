@@ -231,45 +231,57 @@ export def sdd [
 
 # Browse patches in a dir. Keys are listed at the bottom of the TUI.
 export def patches [dir: path = .tmp/patches] {
-	let state = $nu.data-dir | path join patches.nuon
+	# keyed by basename, plus the last cursor row under `cursor`
+	let state = $dir | path join .patches.nuon
 	let load = {|| if ($state | path exists) { open $state } else { {} } }
 	let rows = {||
 		let marks = do $load
+		mkdir $dir
+
 		let patches = ls $dir | where type == file and name =~ '\.(patch|diff)$' | sort-by name
 		let width = $patches.name | path basename | str length | append 0 | math max
 		$patches | each {|p|
-			let mark = $marks | get -o $p.name
+			let file = $p.name | path basename
+			let mark = $marks | get -o $file
 			let applied = if $mark.at? == $p.modified { $mark.applied } else {
 				git apply --check --reverse $p.name | complete | $in.exit_code == 0
 			}
 			$p | merge {
+				file: $file
 				# tui table splits columns evenly, so fold them into one padded column
-				patch: $"(if $applied { '✓' } else { ' ' }) ($p.name | path basename | fill -w $width)  ($p.modified | date humanize)"
+				patch: $"(if $applied { '✓' } else { ' ' }) ($file | fill -w $width)  ($p.modified | date humanize)"
 				applied: $applied
 				head: (open --raw $p.name | lines | take while { $in !~ '^diff ' } | str replace 'Subject: ' '' | str join "\n")
 			}
 		}
 	}
 	let mark = {|row, applied|
-		do $load | upsert $row.name {at: $row.modified, applied: $applied} | save -f $state
+		do $load | upsert $row.file {at: $row.modified, applied: $applied} | save -f $state
 		do $rows
 	}
+	# tui has no way to move the cursor from code, so press keys through Rex when we're in it
+	let press = {|...keys| if 'REX_BLOCK' in $env { rex send-key -b $env.REX_BLOCK ...$keys o+e> /dev/null } }
 	let apply = {|row, ...flags|
 		let result = git apply ...$flags $row.name | complete
 		if $result.exit_code != 0 { error make {msg: ($result.stderr | lines | first)} }
-		do $mark $row ($flags | is-empty)
+		do $mark $row ('--reverse' not-in $flags)
 	}
 	# tty keys need the terminal (editor, pinentry, pager), so they exit the TUI, run, then reopen it
 	let keys = [[key desc tty run];
 		[enter apply false $apply]
-
+		[alt+enter stage false {|row| do $apply $row '--index' }]
 		[v revert false {|row| do $apply $row '--reverse' }]
 		[t toggle false {|row| do $mark $row (not $row.applied) }]
-		[m msg true {|row| $row.head | ^less -R }]
+		[shift+t toggle+next false {|row| let data = do $mark $row (not $row.applied); do $press down; $data }]
 		[y copy false {|row| $row.head | lines | first | wl-copy o+e> /dev/null }]
 		[p path false {|row| $row.name | wl-copy o+e> /dev/null }]
 		[r refresh false {|_| do $rows }]
+		[g top false {|_| do $press home }]
+		[shift+g bottom false {|_| do $press end }]
 
+		[m msg true {|row| $row.head | ^less -R }]
+		[d diff true {|row| open --raw $row.name | if (which delta | is-empty) { ^less -R } else { ^delta } }]
+		[e edit true {|row| ^$env.EDITOR $row.name }]
 		[c commit true {|row|
 			let body = mktemp -t
 			let subject = open --raw $row.name | git mailinfo $body /dev/null | lines | parse 'Subject: {s}' | get 0.s
@@ -280,13 +292,25 @@ export def patches [dir: path = .tmp/patches] {
 
 		# actions with side effects
 		[shift+a am true {|row| git am -S --committer-date-is-author-date $row.name; do $mark $row true | ignore }]
-		[shift+d delete false {|row| trashy put $row.name; do $rows }]
+		[x todo false {|row|
+			# tasks the patch lists, as lines with any bullet or checkbox stripped
+			let done = $row.head | lines | str replace -r '^\s*[-*] (\[.\] )?' ''
+			open --raw TODO.md | lines | each {|line|
+				let task = $line | str replace -r '^\s*[-*] \[ \] ' ''
+				if $task != $line and $task in $done { $line | str replace '[ ]' '[x]' } else { $line }
+			} | to text | collect | save -f TODO.md
+		}]
+		[shift+d delete false {|row| trashy put $row.name; do $load | reject -o $row.file | save -f $state; do $rows }]
+		[shift+f forget false {|_| do $load | select -o cursor | save -f $state; do $rows }]
 	]
 	let help = $keys | each { $"($in.key) ($in.desc)" } | str join '  '
 	loop {
-		let ui = do $rows | tui split --vertical --sizes [70% 1fr 2] [
+		let data = do $rows
+		let cursor = $data.file | enumerate | where item == (do $load | get -o cursor) | get -o 0.index | default 0
+		if $cursor > 0 { job spawn { sleep 100ms; do $press ...(1..$cursor | each { 'down' }) } | ignore }
+		let ui = $data | tui split --vertical --sizes [70% 1fr 2] [
 			(tui split [
-				(tui table --columns [patch] --on-select {|state| $"(ansi title)($state.selected.name | path basename)(ansi st)" | save --raw --append /dev/tty })
+				(tui table --id list --columns [patch] --on-select {|state| $"(ansi title)($state.selected.file)(ansi st)" | save --raw --append /dev/tty })
 				(tui preview --title files {|row| COLUMNS=$env.TUI_WIDTH git apply --stat $row.name | str replace -ar '(?m)(\| +\d+ )(\+*)(-*)$' $"${1}(ansi green)${2}(ansi red)${3}(ansi reset)" })
 			])
 			# a label has no border, so wrapped text copies without a margin
@@ -296,6 +320,7 @@ export def patches [dir: path = .tmp/patches] {
 		let result = $keys
 		| reduce -f $ui {|k, ui| $ui | tui bind $k.key {|state| if $k.tty { {action: submit, selected: {run: $k.run, row: $state.selected}} } else { do $k.run $state.selected } } }
 		| tui run --refresh 2min $rows
+		do $load | upsert cursor $result.values.list.row?.file? | save -f $state
 		if $result.action != submit or $result.selected.row == null { break }
 		do $result.selected.run $result.selected.row
 	}
