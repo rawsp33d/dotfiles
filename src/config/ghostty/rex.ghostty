@@ -1,0 +1,10 @@
+# loads after config.ghostty, unbinding the prefix
+keybind = ctrl+space=unbind
+keybind = ctrl+tab=unbind
+keybind = ctrl+shift+tab=unbind
+keybind = ctrl+alt+n=unbind
+keybind = ctrl+alt+p=unbind
+keybind = ctrl+h=unbind
+keybind = ctrl+j=unbind
+keybind = ctrl+k=unbind
+keybind = ctrl+l=unbind

@@ -270,7 +270,7 @@ export def patches [dir: path = .tmp/patches] {
 	let keys = [[key desc tty run];
 		[enter apply false $apply]
 		[alt+enter stage false {|row| do $apply $row '--index' }]
-		[v revert false {|row| do $apply $row '--reverse' }]
+		[v revert false {|row| try { do $apply $row '--reverse' '--index' } catch { do $apply $row '--reverse' } }]
 		[t toggle false {|row| do $mark $row (not $row.applied) }]
 		[shift+t toggle+next false {|row| let data = do $mark $row (not $row.applied); do $press down; $data }]
 		[y copy false {|row| $row.head | lines | first | wl-copy o+e> /dev/null }]

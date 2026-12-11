@@ -5,5 +5,5 @@ return {
 	menu_run = "rofi -drun-show-actions -show run -sidebar-mode",
 	menu_window = "rofi -drun-show-actions -show window -sidebar-mode",
 	-- menu_window = "hyprctl clients -j | from json | each { $'($in.address): ($in.title)' } | to text | hyprlauncher -m",
-	terminal = "wezterm start",
+	terminal = "ghostty",
 }

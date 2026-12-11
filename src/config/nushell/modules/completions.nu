@@ -7,7 +7,8 @@ export def main [] {
 		carapace $spans.0 nushell ...$spans | from json
 	}
 
-	let completer = {|spans: list<string>|
+	let completer = {|place|
+		let spans = $place.command
 		let expanded_alias = (scope aliases | where name == $spans.0 | get -o 0 | get -o expansion)
 
 		let spans = (
